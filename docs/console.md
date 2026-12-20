@@ -198,14 +198,15 @@ reconnect and on giving up. **That work is implemented on branches,
 not merged:** backend `phase-3-observability-backend` (remote head
 `a9605c9`, 20 Dec 2026 ~21:48 WAT — `system_logs` migration 3,
 `app/observability.py`, wiring W-1–W-8, the client-events endpoint)
-and console `phase-3-observability-console` (local commit `393c857`,
-20 Dec 2026 ~20:44 WAT — new `src/lib/observability.ts` with
-`reportClientEvent`, fire-and-forget, swallowing its own errors;
-`src/api/sse.ts` reports `sse_disconnect` on every stream drop with
-duration + retry count and on final give-up, and `sse_reconnect` when
-a retry is attempted; no UI change). **Neither branch is merged to
-`main`, neither is pushed except the backend branch, and no PR is open
-for either** (checked 20 Dec 2026 ~21:50 WAT). The console reporter
+and console `phase-3-observability-console` (remote head `687b8757`,
+PR #4: https://github.com/JohnJodinho/nexus-audit-console/pull/4 —
+new `src/lib/observability.ts` with `reportClientEvent`, fire-and-forget,
+swallowing its own errors; `src/api/sse.ts` reports `sse_disconnect` on
+every stream drop with duration + retry count and on final give-up, and
+`sse_reconnect` when a retry is attempted; no UI change). **Neither
+branch is merged to `main`; PRs are open for both** (backend PR #4:
+https://github.com/JohnJodinho/nexus-audit-crawler/pull/4; console PR #4
+above; checked 20 Dec 2026 ~22:20 WAT). The console reporter
 depends on the backend endpoint, so it cannot work until both merge
 and deploy. Do not present Part B as live. What exists on `main` today
 is §4's client-side behaviour (pill, retry, polling fallback) with no
@@ -240,8 +241,8 @@ From `.env.example` and `src/config.ts`:
 - **Terminal crawl status:** `finished` (never `completed` for crawls).
 - **Known open items:** N4 **fixed** backend-side (PR #3) — live
   verification still open; observability Part B implemented on
-  branches (`phase-3-observability-backend` / `-console`), not merged,
-  no PRs open yet; mid-run "Discovering…" wording unverified live.
+  branches (`phase-3-observability-backend` / `-console`), not merged;
+  PRs #4 open in both repos; mid-run "Discovering…" wording unverified live.
 - **Never:** paste a secret anywhere; push directly to `main`; merge
   your own PR.
 
