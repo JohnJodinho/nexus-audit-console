@@ -76,6 +76,7 @@ export function CrawlsPage() {
           if (typeof data?.pages_processed === 'number') updates.pages_processed = data.pages_processed;
           if (typeof data?.pages_failed === 'number') updates.pages_failed = data.pages_failed;
           if (typeof data?.findings_count === 'number') updates.findings_count = data.findings_count;
+          if (typeof data?.discovery_complete === 'boolean') updates.discovery_complete = data.discovery_complete;
           if (typeof data?.status === 'string') updates.status = data.status;
           updateCrawlRow(crawlId, updates);
           return;
@@ -85,13 +86,20 @@ export function CrawlsPage() {
           return;
         }
         if (event.event === 'crawl.status_changed' && typeof data?.status === 'string') {
-          updateCrawlRow(crawlId, { status: data.status });
+          const updates: Partial<CrawlListItem> = { status: data.status };
+          if (typeof data?.pages_discovered === 'number') updates.pages_discovered = data.pages_discovered;
+          if (typeof data?.discovery_complete === 'boolean') updates.discovery_complete = data.discovery_complete;
+          updateCrawlRow(crawlId, updates);
           return;
         }
         if (event.event === 'crawl.completed') {
           // A finished crawl must leave Queued/Running in the list even if
           // no further frames arrive.
           if (typeof data?.status === 'string') updateCrawlRow(crawlId, { status: data.status });
+          const updates: Partial<CrawlListItem> = {};
+          if (typeof data?.pages_discovered === 'number') updates.pages_discovered = data.pages_discovered;
+          if (typeof data?.discovery_complete === 'boolean') updates.discovery_complete = data.discovery_complete;
+          if (Object.keys(updates).length > 0) updateCrawlRow(crawlId, updates);
           schedule();
           return;
         }

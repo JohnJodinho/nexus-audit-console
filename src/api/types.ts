@@ -24,6 +24,12 @@ export type CrawlListItem = {
   pages_processed?: number;
   pages_failed?: number;
   findings_count?: number;
+  /** False while discovery is still running — pages_discovered is then a
+   * running count, not a total. True once the total is final. Absent on
+   * list items from older payloads; treat as unknown, not as complete. */
+  discovery_complete?: boolean;
+  /** Seconds from started_at to finished_at (terminal) or now (live). */
+  elapsed_seconds?: number;
 };
 
 export type CrawlResponse = CrawlListItem & {
@@ -39,6 +45,12 @@ export type CrawlStatusResponse = {
   findings_count?: number;
   progress: number;
   next_recommended_action: 'wait' | 'retrieve' | 'none' | string;
+  /** False while discovery is still running — pages_discovered is then a
+   * running count, NOT a total. True once the total is final (terminal
+   * status or the workers-drained flag). */
+  discovery_complete: boolean;
+  /** Seconds from started_at to finished_at (terminal) or now (live). */
+  elapsed_seconds: number;
 };
 
 export type CrawlListResponse = {
@@ -91,6 +103,11 @@ export type ApiEventData = {
   pages_failed?: number;
   findings_count?: number;
   status?: string;
+  /** False while discovery is still running (crawl.progress frames);
+   * true on crawl.status_changed / crawl.completed frames, once the
+   * discovered total is final. */
+  discovery_complete?: boolean;
+  elapsed_seconds?: number;
   finding_id?: string | null;
   page_id?: number;
   url?: string | null;
