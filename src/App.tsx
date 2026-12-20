@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth';
+import { BackendHealthBanner } from './components/feedback/BackendHealthBanner';
 import { ProtectedLayout } from './layouts/ProtectedLayout';
 import { CrawlDetailPage } from './pages/CrawlDetailPage';
 import { CrawlsPage } from './pages/CrawlsPage';
@@ -20,6 +21,7 @@ import { ExportsPage } from './pages/ExportsPage';
 export default function App() {
   return (
     <AuthProvider>
+      <BackendHealthBanner />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<ProtectedLayout />}>

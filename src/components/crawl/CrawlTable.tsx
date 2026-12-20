@@ -11,7 +11,7 @@ export function CrawlTable({ rows }: { rows: CrawlListItem[] }) {
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th scope="col">Target</th><th scope="col">Status</th><th scope="col">Pages</th><th scope="col">Failed</th><th scope="col">Findings</th><th scope="col">Last updated</th><th scope="col" aria-label="Actions" /></tr></thead>
+        <thead><tr><th scope="col">Target</th><th scope="col">Status</th><th scope="col">Pages</th><th scope="col">Failed</th><th scope="col">Findings</th><th scope="col">Finished</th><th scope="col" aria-label="Actions" /></tr></thead>
         <tbody>
           {rows.map((crawl) => (
             <tr key={crawl.id}>
@@ -20,7 +20,7 @@ export function CrawlTable({ rows }: { rows: CrawlListItem[] }) {
               <td className="numeric">{crawl.pages_processed ?? '—'}</td>
               <td className="numeric">{crawl.pages_failed ?? '—'}</td>
               <td className="numeric findings-number">{crawl.findings_count ?? '—'}</td>
-              <td className="updated-cell">{formatDate(crawl.updated_at)}</td>
+              <td className="updated-cell">{formatDate(crawl.finished_at ?? crawl.started_at)}</td>
               <td className="row-actions">
                 <button
                   className="row-menu"

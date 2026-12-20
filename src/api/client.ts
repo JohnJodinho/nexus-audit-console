@@ -8,7 +8,6 @@ import type {
   CrawlPage,
   Finding,
   PaginatedResponse,
-  CrawlSummary,
   Telemetry,
   DlqResponse,
   GraphResponse,
@@ -17,6 +16,9 @@ import type {
   ExportStatusResponse,
   PreviewStatusResponse,
   PageContentResponse,
+  PageDetailResponse,
+  PageLinksResponse,
+  PageMetadataResponse,
   JsonObject,
 } from './types';
 import { appConfig } from '../config';
@@ -154,13 +156,26 @@ export async function requestBlob(
   token?: string,
   onUnauthorized?: () => void,
 ): Promise<{ blob: Blob; contentType: string; contentDisposition: string | null }> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  });
+  const requestSignal = createRequestSignal(options.signal ?? undefined);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      signal: requestSignal.signal,
+      headers: {
+        Accept: 'application/octet-stream',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiError(requestSignal.wasTimedOut() ? 'The API request timed out. Try again.' : 'The API request was cancelled.', 0);
+    }
+    throw new ApiError('The API could not be reached. Check the connection and try again.', 0);
+  } finally {
+    requestSignal.cleanup();
+  }
   if (!response.ok) {
     const body = await parseResponse(response);
     if (response.status === 401) onUnauthorized?.();
@@ -210,14 +225,6 @@ export function getCrawlStatus(token: string, crawlId: string, onUnauthorized?: 
   return request<CrawlStatusResponse>(`/api/crawls/${encodeURIComponent(crawlId)}/status`, {}, token, onUnauthorized);
 }
 
-export function refreshTokenSafe(token: string, onUnauthorized?: () => void) {
-  return request<unknown>('/api/crawls?limit=1&offset=0', {}, token, onUnauthorized);
-}
-
-export function getSummary(token: string, crawlId: string, onUnauthorized?: () => void) {
-  return request<CrawlSummary>(`/api/crawls/${encodeURIComponent(crawlId)}/summary`, {}, token, onUnauthorized);
-}
-
 export function listPages(token: string, crawlId: string, page: number, perPage: number, hasFindings: boolean, onUnauthorized?: () => void) {
   const query = new URLSearchParams({ page: String(page), per_page: String(perPage) });
   if (hasFindings) query.set('has_findings', 'true');
@@ -247,7 +254,13 @@ export function getGraph(token: string, crawlId: string, onUnauthorized?: () => 
 }
 
 export async function exportCrawl(token: string, crawlId: string, format: 'json' | 'markdown', onUnauthorized?: () => void) {
-  return request<{ crawl_id: string; format: 'json' | 'markdown'; generated_at: string; content: string }>(`/api/crawls/${encodeURIComponent(crawlId)}/export?format=${format}`, {}, token, onUnauthorized);
+  const result = await request<{ crawl_id: string; format: 'json' | 'markdown'; generated_at: string; content: string }>(`/api/crawls/${encodeURIComponent(crawlId)}/export?format=${format}`, {}, token, onUnauthorized);
+  if (!result.content) {
+    // Never download an empty file silently: warn here and let the caller
+    // surface it instead of saving a blank report.
+    console.warn(`Export for crawl ${crawlId} returned no content.`);
+  }
+  return result;
 }
 
 function crawlPath(crawlId: string, suffix: string) {
@@ -314,13 +327,13 @@ export function searchCrawl(token: string, crawlId: string, queryText: string, p
   return request<unknown>(`${crawlPath(crawlId, '/search')}?${query}`, {}, token, onUnauthorized);
 }
 
-export function getPageLinks(token: string, crawlId: string, pageId: number, direction?: string, onUnauthorized?: () => void) {
-  const query = direction ? `?direction=${encodeURIComponent(direction)}` : '';
-  return request<unknown>(crawlPath(crawlId, `/pages/${pageId}/links${query}`), {}, token, onUnauthorized);
+export function getPageDetail(token: string, crawlId: string, pageId: number, onUnauthorized?: () => void) {
+  return request<PageDetailResponse>(crawlPath(crawlId, `/pages/${pageId}`), {}, token, onUnauthorized);
 }
 
-export function getCrawlEvents(token: string, crawlId: string, lastEventId?: string, onUnauthorized?: () => void) {
-  return request<unknown>(crawlPath(crawlId, '/events'), { headers: lastEventId ? { 'Last-Event-ID': lastEventId } : {} }, token, onUnauthorized);
+export function getPageLinks(token: string, crawlId: string, pageId: number, direction?: string, onUnauthorized?: () => void) {
+  const query = direction ? `?direction=${encodeURIComponent(direction)}` : '';
+  return request<PageLinksResponse>(crawlPath(crawlId, `/pages/${pageId}/links${query}`), {}, token, onUnauthorized);
 }
 
 export function getFailures(token: string, crawlId: string, onUnauthorized?: () => void) {
@@ -332,7 +345,7 @@ export function getStatistics(token: string, crawlId: string, onUnauthorized?: (
 }
 
 export function getPageMetadata(token: string, crawlId: string, pageId: number, onUnauthorized?: () => void) {
-  return request<unknown>(crawlPath(crawlId, `/pages/${pageId}/metadata`), {}, token, onUnauthorized);
+  return request<PageMetadataResponse>(crawlPath(crawlId, `/pages/${pageId}/metadata`), {}, token, onUnauthorized);
 }
 
 export function getArtifacts(token: string, crawlId: string, params: { type?: string; pageId?: number } = {}, onUnauthorized?: () => void) {

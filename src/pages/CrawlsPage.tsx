@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, LoaderCircle, Plus, Search } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError, listCrawls } from '../api/client';
-import { startEventStream } from '../api/sse';
+import { startEventStream, type StreamState } from '../api/sse';
 import type { CrawlListItem } from '../api/types';
 import { useAuth } from '../auth';
 import { CrawlTable } from '../components/crawl/CrawlTable';
@@ -13,12 +13,14 @@ import { statusLabels, isActiveStatus } from '../data/crawl-status';
 import { useRefreshScheduler } from '../lib/use-refresh-scheduler';
 
 export function CrawlsPage() {
-  const { token, signOut } = useAuth();
+  const { token, signOutExpired } = useAuth();
   const [params, setParams] = useSearchParams();
   const [response, setResponse] = useState<{ total: number; limit: number; offset: number; crawls: CrawlListItem[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [streamState, setStreamState] = useState<'connected' | 'reconnecting' | 'disconnected'>('disconnected');
+  const [streamState, setStreamState] = useState<StreamState>('disconnected');
+  const [streamError, setStreamError] = useState('');
+  const [streamRetryKey, setStreamRetryKey] = useState(0);
   const domain = params.get('domain') ?? '';
   const status = params.get('status') ?? '';
   const page = Math.max(0, Number(params.get('page') ?? '0') || 0);
@@ -27,13 +29,21 @@ export function CrawlsPage() {
   const load = useCallback(async () => {
     if (!token) return;
     setLoading(true); setError('');
-    try { setResponse(await listCrawls(token, { domain, status, limit, offset: page * limit }, signOut)); }
+    try { setResponse(await listCrawls(token, { domain, status, limit, offset: page * limit }, signOutExpired)); }
     catch (value) { if (value instanceof ApiError && value.status !== 401) setError(value.message); else if (!(value instanceof ApiError)) setError('Unable to load crawls.'); }
     finally { setLoading(false); }
-  }, [token, domain, status, page, signOut]);
+  }, [token, domain, status, page, signOutExpired]);
 
   const { refresh, schedule } = useRefreshScheduler(load);
   useEffect(() => { void refresh(); }, [domain, page, refresh, status, token]);
+
+  // Polling fallback: while the live stream is down, re-fetch the list every
+  // 15 s so a finished crawl cannot sit showing Queued.
+  useEffect(() => {
+    if (streamState === 'connected') return undefined;
+    const timer = window.setInterval(() => { void refresh(); }, 15000);
+    return () => window.clearInterval(timer);
+  }, [refresh, streamState]);
 
   // Update a single crawl row in place from SSE event data (no full reload)
   const updateCrawlRow = useCallback((crawlId: string, updates: Partial<CrawlListItem>) => {
@@ -55,8 +65,8 @@ export function CrawlsPage() {
           schedule();
           return;
         }
-        const data = event.data as Record<string, unknown> | undefined;
-        const crawlId = data?.crawl_id as string | undefined;
+        const data = event.data;
+        const crawlId = data?.crawl_id;
         if (!crawlId) return;
 
         if (event.event === 'crawl.progress' || event.event === 'crawl.stats_updated') {
@@ -66,7 +76,7 @@ export function CrawlsPage() {
           if (typeof data?.pages_processed === 'number') updates.pages_processed = data.pages_processed;
           if (typeof data?.pages_failed === 'number') updates.pages_failed = data.pages_failed;
           if (typeof data?.findings_count === 'number') updates.findings_count = data.findings_count;
-          if (typeof data?.status === 'string') updates.status = data.status as CrawlListItem['status'];
+          if (typeof data?.status === 'string') updates.status = data.status;
           updateCrawlRow(crawlId, updates);
           return;
         }
@@ -75,17 +85,29 @@ export function CrawlsPage() {
           return;
         }
         if (event.event === 'crawl.status_changed' && typeof data?.status === 'string') {
-          updateCrawlRow(crawlId, { status: data.status as CrawlListItem['status'] });
+          updateCrawlRow(crawlId, { status: data.status });
+          return;
+        }
+        if (event.event === 'crawl.completed') {
+          // A finished crawl must leave Queued/Running in the list even if
+          // no further frames arrive.
+          if (typeof data?.status === 'string') updateCrawlRow(crawlId, { status: data.status });
+          schedule();
           return;
         }
         // Any other crawl.* event triggers a full refresh
         if (event.event === 'crawl.created' || event.event === 'crawl.deleted') schedule();
       },
       onStateChange: setStreamState,
-      onUnauthorized: signOut,
+      onUnauthorized: signOutExpired,
+      // A (re)connect must re-fetch current state from REST: the stream may
+      // have been down while a crawl finished.
+      onReconnect: () => { void refresh(); },
+      onStreamFailed: (message) => setStreamError(message),
     });
-  }, [token, schedule, updateCrawlRow, signOut]);
+  }, [token, schedule, updateCrawlRow, signOutExpired, streamRetryKey, refresh]);
   const updateFilter = (key: string, value: string) => { const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); next.delete('page'); setParams(next); };
   const totalPages = Math.max(1, Math.ceil((response?.total ?? 0) / limit));
-  return <div className="space-stack"><div className="page-heading"><div><div className="eyebrow">Overview</div><h1>Crawls</h1><p>Monitor web audits and review the issues they surface.</p></div><Link className="button button-primary" to="/crawls/new"><Plus size={16} />New crawl</Link></div><KpiStrip total={response?.total} active={response?.crawls.filter((crawl) => isActiveStatus(crawl.status)).length} /><section className="panel crawl-panel"><div className="panel-header"><div><h2>Recent crawl activity</h2><p>{response ? `${response.total} crawls matching the current scope` : 'Loading crawl inventory'}</p></div><div className="panel-actions"><div className={`stream-indicator stream-${streamState}`}><span />{streamState === 'connected' ? 'Live' : streamState === 'reconnecting' ? 'Reconnecting' : 'Offline'}</div><button className="button button-quiet" onClick={() => void refresh()} disabled={loading}>{loading ? <LoaderCircle className="spin" size={15} /> : null}Refresh</button></div></div><div className="filter-row"><label className="search-field"><Search size={16} /><input type="search" placeholder="Search domains" value={domain} onChange={(event) => updateFilter('domain', event.target.value)} /></label><label className="select-field"><select value={status} onChange={(event) => updateFilter('status', event.target.value)}><option value="">All statuses</option>{Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select><ChevronDown size={15} /></label></div>{loading && !response ? <LoadingState /> : !response && error ? <ErrorState message={error} onRetry={() => void refresh()} /> : <>{error && <div className="error-box" role="alert">{error}</div>}<CrawlTable rows={response?.crawls ?? []} /><Pagination page={page} totalPages={totalPages} onChange={(next) => { const query = new URLSearchParams(params); query.set('page', String(next)); setParams(query); }} /></>}</section></div>;
+  const streamLabel = streamState === 'connected' ? 'Live' : streamState === 'reconnecting' ? 'Reconnecting' : streamState === 'error' ? 'Stream error' : 'Offline';
+  return <div className="space-stack"><div className="page-heading"><div><div className="eyebrow">Overview</div><h1>Crawls</h1><p>Monitor web audits and review the issues they surface.</p></div><Link className="button button-primary" to="/crawls/new"><Plus size={16} />New crawl</Link></div><KpiStrip total={response?.total} active={response?.crawls.filter((crawl) => isActiveStatus(crawl.status)).length} />{streamState === 'error' && <div className="error-box" role="alert"><span>{streamError || 'Live updates stopped.'} The list below may be out of date.</span><button className="button button-quiet" type="button" onClick={() => { setStreamError(''); setStreamRetryKey((value) => value + 1); void refresh(); }}>Retry live updates</button></div>}<section className="panel crawl-panel"><div className="panel-header"><div><h2>Recent crawl activity</h2><p>{response ? `${response.total} crawls matching the current scope` : 'Loading crawl inventory'}</p></div><div className="panel-actions"><div className={`stream-indicator stream-${streamState}`}><span />{streamLabel}</div><button className="button button-quiet" onClick={() => void refresh()} disabled={loading}>{loading ? <LoaderCircle className="spin" size={15} /> : null}Refresh</button></div></div><div className="filter-row"><label className="search-field"><Search size={16} /><input type="search" placeholder="Search domains" value={domain} onChange={(event) => updateFilter('domain', event.target.value)} /></label><label className="select-field"><select value={status} onChange={(event) => updateFilter('status', event.target.value)}><option value="">All statuses</option>{Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select><ChevronDown size={15} /></label></div>{loading && !response ? <LoadingState /> : !response && error ? <ErrorState message={error} onRetry={() => void refresh()} /> : <>{error && <div className="error-box" role="alert">{error}</div>}<CrawlTable rows={response?.crawls ?? []} /><Pagination page={page} totalPages={totalPages} onChange={(next) => { const query = new URLSearchParams(params); query.set('page', String(next)); setParams(query); }} /></>}</section></div>;
 }

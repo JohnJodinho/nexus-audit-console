@@ -1,4 +1,4 @@
-import { Activity, ArrowUpRight, BarChart3, BookOpen, ExternalLink, FileSearch, Gauge, Globe2, LayoutDashboard, LogOut, ShieldAlert, X } from 'lucide-react';
+import { Activity, ArrowUpRight, BarChart3, BookOpen, ExternalLink, FileSearch, Gauge, Globe2, LogOut, ShieldAlert, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { LogoMark } from '../components/brand/LogoMark';
 import { crawlSectionPath, getCrawlRouteContext } from '../lib/routes';
@@ -15,7 +15,9 @@ export function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: 
         <div className="workspace-switcher" aria-label="Current workspace"><span className="workspace-dot" /><span>Joule Dynamics</span></div>
         <nav className="sidebar-nav">
           <div className="nav-group">
-            <NavItem to="/crawls" label="Overview" icon={LayoutDashboard} active={location.pathname === '/crawls'} />
+            {/* No separate Overview link: /crawls is the landing page and the
+                dashboard (C-7). The old Overview link pointed at /crawls too,
+                so it was a dead duplicate. */}
             <NavItem to="/crawls" label="Crawls" icon={Globe2} active={location.pathname.startsWith('/crawls')} />
           </div>
           {crawlContext && <><div className="nav-section-label">Current crawl</div><div className="nav-group nav-subgroup">{[
