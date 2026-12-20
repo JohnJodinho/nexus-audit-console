@@ -88,6 +88,7 @@ export function CrawlDetailPage() {
           ...(typeof data.pages_processed === 'number' ? { pages_processed: data.pages_processed } : {}),
           ...(typeof data.pages_failed === 'number' ? { pages_failed: data.pages_failed } : {}),
           ...(typeof data.findings_count === 'number' ? { findings_count: data.findings_count } : {}),
+          ...(typeof data.discovery_complete === 'boolean' ? { discovery_complete: data.discovery_complete } : {}),
         } : current);
         return;
       }
@@ -96,11 +97,24 @@ export function CrawlDetailPage() {
           const status = data.status;
           setCrawl((current) => current ? { ...current, status } : current);
         }
+        // Completion frames carry the final discovered count and
+        // discovery_complete: true — apply them immediately, don't wait
+        // for the scheduled re-fetch.
+        setCrawlStatus((current) => current ? {
+          ...current,
+          ...(typeof data.pages_discovered === 'number' ? { pages_discovered: data.pages_discovered } : {}),
+          ...(typeof data.discovery_complete === 'boolean' ? { discovery_complete: data.discovery_complete } : {}),
+        } : current);
         schedule();
         return;
       }
       if (event.event === 'crawl.completed') {
         // Terminal state must be visible even if no further frames arrive.
+        setCrawlStatus((current) => current ? {
+          ...current,
+          ...(typeof data.pages_discovered === 'number' ? { pages_discovered: data.pages_discovered } : {}),
+          ...(typeof data.discovery_complete === 'boolean' ? { discovery_complete: data.discovery_complete } : {}),
+        } : current);
         void refresh();
         return;
       }
@@ -186,7 +200,7 @@ export function CrawlDetailPage() {
         <>
           <ProgressBar
             progress={progress}
-            label={progressLabel(crawl)}
+            label={progressLabel(progressSource)}
             value={processedPagesLabel(progressSource)}
             indeterminate={progress === null}
           />
