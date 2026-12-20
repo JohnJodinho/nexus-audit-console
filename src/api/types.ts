@@ -17,23 +17,17 @@ export type CrawlListItem = {
   status: CrawlStatus;
   started_at?: string | null;
   finished_at?: string | null;
-  updated_at?: string | null;
   progress?: number | null;
   pages_discovered?: number;
   pages_total?: number;
   max_pages?: number;
-  next_recommended_action?: 'wait' | 'retrieve' | 'none' | string | null;
   pages_processed?: number;
   pages_failed?: number;
   findings_count?: number;
 };
 
 export type CrawlResponse = CrawlListItem & {
-  worker_count?: number;
   pages_discovered?: number;
-  config?: CrawlCreateConfig | null;
-  consolidated_report?: Record<string, unknown> | null;
-  error?: string | null;
 };
 
 export type CrawlStatusResponse = {
@@ -80,17 +74,33 @@ export type CrawlCreateResponse = {
 
 export type LoginResponse = {
   access_token: string;
-  token_type: string;
-  expires_in: number;
+};
+
+/**
+ * Payload fields the SSE handlers actually read. The backend emits these on
+ * crawl.progress / crawl.stats_updated / crawl.status_changed / page.available
+ * / finding.available frames (see the crawl event stream). `payload` is kept
+ * for forward compatibility with event types that carry an opaque object.
+ */
+export type ApiEventData = {
+  crawl_id?: string | null;
+  latest_url?: string | null;
+  progress?: number;
+  pages_discovered?: number;
+  pages_processed?: number;
+  pages_failed?: number;
+  findings_count?: number;
+  status?: string;
+  finding_id?: string | null;
+  page_id?: number;
+  url?: string | null;
+  payload?: Record<string, unknown>;
 };
 
 export type ApiEvent = {
   id?: string;
   event: string;
-  data: {
-    crawl_id?: string | null;
-    payload?: Record<string, unknown>;
-  };
+  data: ApiEventData;
 };
 
 export type PaginatedResponse<T> = {
@@ -105,7 +115,10 @@ export type CrawlPage = {
     id: number;
     url?: string;
     status_code?: number;
+    /** Canonical field (backend adds it in Phase 2). */
     findings_count?: number;
+    /** Field the backend returns today: per-severity counts, `total` included. */
+    finding_counts?: Record<string, number>;
     title?: string;
 };
 
@@ -117,39 +130,90 @@ export type Finding = {
     status?: string;
     title?: string;
     description?: string;
+    /** Backend field name for the finding text (AuditFindingResponse.explanation). */
+    explanation?: string;
+    rule_id?: string;
     evidence?: string;
     remediation?: string | null;
+    /** Canonical field (backend adds it in Phase 2). */
     page_url?: string;
+    /** Field the backend returns today on AuditFindingResponse. */
+    url?: string;
 };
 
-export type Summary = Record<string, unknown>;
-export type CrawlSummary = {
-  crawl_id: string;
-  target_url: string;
-  status: CrawlStatus;
-  pages_total: number;
-  pages_with_issues: number;
-  finding_counts_by_category: Record<string, number>;
-  finding_counts_by_severity: Record<string, number>;
-  top_findings: Finding[];
-};
 export type Telemetry = {
   crawl_id: string;
   total_dropped: number;
   dropped_reasons: Array<Record<string, unknown>>;
   recent_events?: Array<Record<string, unknown>>;
+  /** Legacy aliases kept as fallbacks; the backend returns the canonical keys above. */
+  total_dropped_links?: number;
+  reason_counts?: Array<Record<string, unknown>> | Record<string, number>;
+  reasons?: Array<Record<string, unknown>> | Record<string, number>;
+  events?: Array<Record<string, unknown>>;
 };
 export type DlqResponse = {
   crawl_id: string;
   total_failed_tasks: number;
   items: Array<Record<string, unknown>>;
+  /** Legacy aliases kept as fallbacks. */
+  count?: number;
+  total?: number;
 };
 export type GraphResponse = {
   crawl_id: string;
-  total_nodes: number;
-  total_edges: number;
   nodes: Array<Record<string, unknown>>;
   edges: Array<Record<string, unknown>>;
+};
+
+export type PageLinkItem = {
+  url: string;
+  link_text?: string | null;
+  is_internal?: boolean;
+  page_id?: number;
+};
+
+export type PageLinksResponse = {
+  page_id: number;
+  counts: { incoming: number; outgoing: number };
+  incoming: PageLinkItem[];
+  outgoing: PageLinkItem[];
+};
+
+export type PageMetadataResponse = {
+  page_id: number;
+  url: string;
+  canonical_url?: string;
+  status_code?: number;
+  fetched_at?: string | null;
+  extraction_methods?: string[];
+  available_formats?: { markdown?: boolean; html?: boolean; text?: boolean };
+  markdown_byte_size?: number;
+  screenshot_available?: boolean;
+  metadata?: Record<string, unknown>;
+};
+
+export type PageDetail = {
+  id: number;
+  crawl_id?: string;
+  url: string;
+  canonical_url?: string;
+  path?: string;
+  status_code?: number;
+  extraction_methods?: string[];
+  markdown_file_id?: string | null;
+  markdown_byte_size?: number;
+  markdown_token_count?: number;
+  summary?: string | null;
+  screenshot_file_id?: string | null;
+  fetched_at?: string | null;
+  contacts?: Array<{ kind: string; value: string }>;
+  metadata?: Record<string, unknown>;
+};
+
+export type PageDetailResponse = {
+  page: PageDetail;
+  findings: Finding[];
 };
 
 export type JsonObject = Record<string, unknown>;
@@ -171,7 +235,6 @@ export type JobResponse = {
   status: string;
 };
 export type ExportStatusResponse = JobResponse & {
-  result?: JsonObject;
   error_code?: string | null;
   error_message?: string | null;
 };

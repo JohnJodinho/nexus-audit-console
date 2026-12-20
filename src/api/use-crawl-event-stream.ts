@@ -9,6 +9,12 @@ type UseCrawlEventStreamOptions = {
   onEvent?: (event: ApiEvent) => void;
   onStateChange?: (state: StreamState) => void;
   onUnauthorized?: () => void;
+  /** Re-fetch current state from the REST API when the stream (re)connects. */
+  onReconnect?: () => void;
+  /** Called once when the stream gives up after max retries. */
+  onStreamFailed?: (message: string) => void;
+  /** Increment to restart the stream (used by the UI Retry action). */
+  retryKey?: number;
 };
 
 /**
@@ -23,9 +29,12 @@ export function useCrawlEventStream({
   onEvent,
   onStateChange,
   onUnauthorized,
+  onReconnect,
+  onStreamFailed,
+  retryKey = 0,
 }: UseCrawlEventStreamOptions) {
-  const callbacksRef = useRef({ onEvent, onStateChange, onUnauthorized });
-  callbacksRef.current = { onEvent, onStateChange, onUnauthorized };
+  const callbacksRef = useRef({ onEvent, onStateChange, onUnauthorized, onReconnect, onStreamFailed });
+  callbacksRef.current = { onEvent, onStateChange, onUnauthorized, onReconnect, onStreamFailed };
 
   useEffect(() => {
     if (!token || !crawlId) return undefined;
@@ -40,8 +49,14 @@ export function useCrawlEventStream({
       onUnauthorized: () => {
         callbacksRef.current.onUnauthorized?.();
       },
+      onReconnect: () => {
+        callbacksRef.current.onReconnect?.();
+      },
+      onStreamFailed: (message: string) => {
+        callbacksRef.current.onStreamFailed?.(message);
+      },
     }, crawlId);
 
     return stop;
-  }, [token, crawlId]);
+  }, [token, crawlId, retryKey]);
 }

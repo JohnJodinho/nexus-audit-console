@@ -15,6 +15,7 @@ export function useExportPreviewStream(options: { token: string | null; crawlId:
       onStateChange: (state) => callbacks.current.onStateChange(state),
       onUnauthorized: () => callbacks.current.onUnauthorized(),
       onError: (message) => callbacks.current.onError?.(message),
+      onStreamFailed: (message) => callbacks.current.onError?.(message),
     });
     return stop;
   }, [options.crawlId, options.previewId, options.token]);

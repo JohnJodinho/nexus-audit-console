@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { useParams } from 'react-router-dom';
-import { getArtifacts, getContacts, getCrawlEvents, getFailures, getPaths, getStatistics, searchCrawl } from '../api/client';
+import { getArtifacts, getContacts, getFailures, getPaths, getStatistics, searchCrawl } from '../api/client';
 import { useAuth } from '../auth';
 import { ErrorState, LoadingState } from '../components/feedback/States';
 
-type InspectionKind = 'paths' | 'contacts' | 'search' | 'statistics' | 'failures' | 'artifacts' | 'events';
-const labels: Record<InspectionKind, string> = { paths: 'Paths', contacts: 'Contacts', search: 'Search', statistics: 'Statistics', failures: 'Failures', artifacts: 'Artifacts', events: 'Events' };
+type InspectionKind = 'paths' | 'contacts' | 'search' | 'statistics' | 'failures' | 'artifacts';
+const labels: Record<InspectionKind, string> = { paths: 'Paths', contacts: 'Contacts', search: 'Search', statistics: 'Statistics', failures: 'Failures', artifacts: 'Artifacts' };
 
 export function InspectionPage({ kind }: { kind: InspectionKind }) {
   const { crawlId = '' } = useParams();
-  const { token, signOut } = useAuth();
+  const { token, signOutExpired } = useAuth();
   const [data, setData] = useState<unknown>(null);
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
@@ -19,16 +19,15 @@ export function InspectionPage({ kind }: { kind: InspectionKind }) {
     if (!token) return;
     setError('');
     try {
-      const result = kind === 'paths' ? await getPaths(token, crawlId, signOut)
-        : kind === 'contacts' ? await getContacts(token, crawlId, {}, signOut)
-          : kind === 'search' ? await searchCrawl(token, crawlId, submittedQuery, 1, 50, signOut)
-            : kind === 'statistics' ? await getStatistics(token, crawlId, signOut)
-              : kind === 'failures' ? await getFailures(token, crawlId, signOut)
-                : kind === 'artifacts' ? await getArtifacts(token, crawlId, {}, signOut)
-                  : await getCrawlEvents(token, crawlId, undefined, signOut);
+      const result = kind === 'paths' ? await getPaths(token, crawlId, signOutExpired)
+        : kind === 'contacts' ? await getContacts(token, crawlId, {}, signOutExpired)
+          : kind === 'search' ? await searchCrawl(token, crawlId, submittedQuery, 1, 50, signOutExpired)
+            : kind === 'statistics' ? await getStatistics(token, crawlId, signOutExpired)
+              : kind === 'failures' ? await getFailures(token, crawlId, signOutExpired)
+                : await getArtifacts(token, crawlId, {}, signOutExpired);
       setData(result);
     } catch (value) { setError(value instanceof Error ? value.message : `Unable to load ${labels[kind].toLowerCase()}.`); }
-  }, [crawlId, kind, signOut, submittedQuery, token]);
+  }, [crawlId, kind, signOutExpired, submittedQuery, token]);
   useEffect(() => { if (kind !== 'search' || submittedQuery) void load(); }, [kind, load, submittedQuery]);
   if (error) return <ErrorState message={error} onRetry={() => void load()} />;
   if (data === null) return <LoadingState />;

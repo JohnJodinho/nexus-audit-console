@@ -34,6 +34,8 @@ Nexus Audit Console is the operator-facing web application for monitoring websit
 - Findings view with server-side category, severity, canvas-zone, and review-status filters.
 - Review-status updates backed by the API.
 - Authenticated SSE invalidation with reconnect backoff, cursor replay, and resynchronisation handling.
+- Backend-health banner: the console polls `/health` and `/ready` and shows a banner when the API or any of its dependencies is down.
+- Session-expiry notice: an expired session signs the operator out with a "Session expired — please sign in again." message on the login page, and returns to the originally requested route after sign-in.
 - Crawl graph response inspection.
 - Operations telemetry and dead-letter queue inspection.
 - JSON and Markdown report exports.
@@ -66,7 +68,6 @@ src/
 ├── config.ts     Validated Vite environment configuration
 └── styles.css    Design tokens and application styles
 public/           Static public assets
-misc/             Local planning/deployment notes; ignored by Git
 ```
 
 ## Requirements
@@ -106,6 +107,7 @@ All browser-visible configuration is supplied through Vite environment variables
 | Variable | Required | Description |
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | Yes | Base URL for the Nexus Query API, without a trailing slash. |
+| `VITE_API_TIMEOUT_MS` | No | Timeout in milliseconds for API requests. Defaults to `30000`. |
 | `VITE_API_DOCS_URL` | No | API documentation URL. Defaults to `${VITE_API_BASE_URL}/docs`. |
 | `VITE_PUBLIC_SITE_URL` | No | Public Joule Dynamics website URL used by the navigation link. |
 | `VITE_SUPPORT_EMAIL` | No | Support email used by the help dialog. |
@@ -120,6 +122,7 @@ All browser-visible configuration is supplied through Vite environment variables
 | `npm run build` | Run TypeScript project builds and create the production bundle. |
 | `npm run preview` | Serve the production bundle locally. |
 | `npm run lint` | Run ESLint with zero warnings allowed. |
+| `npm run test` | Run the Vitest test suite (`vitest run`). |
 | `npm run validate` | Run lint and the production build. |
 
 ## Authentication and security
@@ -128,7 +131,7 @@ All browser-visible configuration is supplied through Vite environment variables
 - The bearer token is held only in React memory.
 - The token is not written to `localStorage`, `sessionStorage`, URLs, cookies, or source files.
 - Protected API requests include the bearer token through the central API client.
-- A `401` response signs the operator out and returns the app to `/login`.
+- A `401` response signs the operator out and returns the app to `/login`. An expired session shows a "Session expired — please sign in again." notice there; signing in returns to the originally requested route.
 - API-provided content is rendered as text or escaped JSON; API HTML is not injected into the DOM.
 - The frontend must contain only public build configuration. Secrets belong on the backend.
 
@@ -146,7 +149,7 @@ Recommended production setup:
 6. Confirm the API allows the production console origin through CORS.
 7. Verify HTTPS, login, protected requests, SSE, deep links, exports, and logout.
 
-The detailed Namecheap and Vercel procedure is maintained locally in `misc/deployment-namecheap-vercel.md`. The entire `misc/` directory is ignored and must not be committed; deployment operators should retain or distribute that runbook through the approved private documentation channel.
+The detailed Namecheap and Vercel procedure is maintained outside this repository; there is no `misc/` directory in the repo. Deployment operators should retain or distribute that runbook through the approved private documentation channel.
 
 ## API integration
 
@@ -162,7 +165,7 @@ Run the release validation command before opening a pull request or deploying:
 npm run validate
 ```
 
-This runs ESLint and the TypeScript/Vite production build. The project currently has no component test runner; browser smoke checks and live API integration checks should be run as part of release acceptance.
+This runs ESLint and the TypeScript/Vite production build. The project uses Vitest as its test runner (`npm run test`, 34 tests across 12 test files); run it as part of release acceptance alongside browser smoke checks and live API integration checks.
 
 ## Troubleshooting
 
@@ -186,7 +189,7 @@ Confirm that the API supports authenticated `/api/events` requests, allows the p
 
 1. Create a focused branch.
 2. Keep changes modular and route ownership explicit.
-3. Do not commit `.env`, `.env.local`, credentials, generated `dist/`, or `misc/`.
+3. Do not commit `.env`, `.env.local`, credentials, or generated `dist/`.
 4. Run `npm run validate`.
 5. Describe API contract assumptions and manual verification in the pull request.
 

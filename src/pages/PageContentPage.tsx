@@ -8,7 +8,7 @@ import { filenameFromContentDisposition } from '../lib/downloads';
 
 export function PageContentPage() {
   const { crawlId = '', pageId = '' } = useParams();
-  const { token, signOut } = useAuth();
+  const { token, signOutExpired } = useAuth();
   const [format, setFormat] = useState('markdown');
   const [includeMetadata, setIncludeMetadata] = useState(false);
   const [content, setContent] = useState<unknown>(null);
@@ -16,14 +16,14 @@ export function PageContentPage() {
   const load = useCallback(async () => {
     if (!token) return;
     setError('');
-    try { setContent(await getPageContent(token, crawlId, Number(pageId), { format, includeMetadata }, signOut)); }
+    try { setContent(await getPageContent(token, crawlId, Number(pageId), { format, includeMetadata }, signOutExpired)); }
     catch (value) { setError(value instanceof Error ? value.message : 'Unable to load page content.'); }
-  }, [crawlId, format, includeMetadata, pageId, signOut, token]);
+  }, [crawlId, format, includeMetadata, pageId, signOutExpired, token]);
   useEffect(() => { void load(); }, [load]);
   async function download() {
     if (!token) return;
     try {
-      const result = await downloadPageContent(token, crawlId, Number(pageId), format, includeMetadata, signOut);
+      const result = await downloadPageContent(token, crawlId, Number(pageId), format, includeMetadata, signOutExpired);
       const anchor = document.createElement('a');
       anchor.href = URL.createObjectURL(result.blob);
       anchor.download = filenameFromContentDisposition(result.contentDisposition, `${crawlId}-page-${pageId}.${format === 'markdown' ? 'md' : format}`);

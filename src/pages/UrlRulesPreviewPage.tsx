@@ -6,7 +6,7 @@ import { useAuth } from '../auth';
 import { PatternEditor } from '../components/url-rules/PatternEditor';
 
 export function UrlRulesPreviewPage() {
-  const { token, signOut } = useAuth();
+  const { token, signOutExpired } = useAuth();
   const [targetUrl, setTargetUrl] = useState('');
   const [sampleUrls, setSampleUrls] = useState<string[]>([]);
   const [includePatterns, setIncludePatterns] = useState<string[]>([]);
@@ -30,7 +30,7 @@ export function UrlRulesPreviewPage() {
     controller.current = new AbortController();
     setLoading(true); setError('');
     try {
-      setResult(await previewUrlRules(token, { target_url: targetUrl.trim(), sample_urls: sampleUrls, include_patterns: includePatterns, exclude_patterns: excludePatterns }, controller.current.signal, signOut));
+      setResult(await previewUrlRules(token, { target_url: targetUrl.trim(), sample_urls: sampleUrls, include_patterns: includePatterns, exclude_patterns: excludePatterns }, controller.current.signal, signOutExpired));
     } catch (value) {
       if (value instanceof DOMException && value.name === 'AbortError') return;
       setError(value instanceof Error ? value.message : 'Unable to preview URL rules.');
