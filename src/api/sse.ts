@@ -1,5 +1,6 @@
 import type { ApiEvent } from './types';
 import { appConfig } from '../config';
+import { reportClientEvent } from '../lib/observability';
 
 export type StreamState = 'connected' | 'reconnecting' | 'disconnected' | 'error';
 export type StreamCallbacks = {
@@ -78,9 +79,19 @@ export function startEventStream(
   const connect = async () => {
     if (stopped) return;
     attempts += 1;
+    // Phase 3 Part B (W-3): how long this connection lived, for the
+    // disconnect report if it drops.
+    const attemptStartedAt = Date.now();
     if (attempts > 1) {
       callbacks.onStateChange('reconnecting');
       callbacks.onReconnect?.();
+      // A reconnect is being attempted after a drop: report it (the
+      // drop itself is reported as sse_disconnect in the catch below).
+      void reportClientEvent(token, {
+        event_type: 'sse_reconnect',
+        crawl_id: crawlId,
+        retry_count: failedAttempts,
+      });
     } else {
       callbacks.onStateChange('connected');
     }
@@ -151,13 +162,29 @@ export function startEventStream(
       if (!counted) failedAttempts += 1;
       const message = error instanceof Error ? error.message : 'The event stream failed.';
       callbacks.onError?.(message);
+      // Phase 3 Part B (W-3): report the drop to the backend (one row
+      // per disconnect, with the connection's lifetime and the retry
+      // count). Fire-and-forget; a failed report never breaks the UI.
+      const durationSeconds = (Date.now() - attemptStartedAt) / 1000;
       if (failedAttempts >= maxAttempts) {
         // Give up: retrying forever silently is what left finished crawls
         // showing as Queued. Surface the failure and let the user retry.
         callbacks.onStateChange('error');
         callbacks.onStreamFailed?.(`Live updates stopped after ${failedAttempts} failed attempts. ${message}`);
+        void reportClientEvent(token, {
+          event_type: 'sse_disconnect',
+          crawl_id: crawlId,
+          duration_seconds: durationSeconds,
+          retry_count: failedAttempts,
+        });
         return;
       }
+      void reportClientEvent(token, {
+        event_type: 'sse_disconnect',
+        crawl_id: crawlId,
+        duration_seconds: durationSeconds,
+        retry_count: failedAttempts,
+      });
       callbacks.onStateChange('reconnecting');
       setTimeout(connect, retryDelay);
       retryDelay = Math.min(retryDelay * 2, 30000);

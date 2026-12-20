@@ -64,7 +64,13 @@ describe('startEventStream reconnect behaviour', () => {
     const encoder = new TextEncoder();
     const frame = encoder.encode('id: 7\nevent: crawl.progress\ndata: {"crawl_id":"c1","progress":0.5,"pages_processed":3}\n\n');
     let calls = 0;
-    const fetchMock = vi.fn().mockImplementation(() => {
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      // Phase 3 Part B: the stream also POSTs telemetry reports to
+      // /api/telemetry/client-events — those share the fetch mock, so
+      // count event-stream fetches and telemetry fetches separately.
+      if (url.includes('/api/telemetry/client-events')) {
+        return Promise.resolve({ ok: true, status: 202 });
+      }
       calls += 1;
       // First connection delivers one live frame then closes; every later
       // connection fails, so the retry budget is eventually exhausted.
@@ -87,8 +93,11 @@ describe('startEventStream reconnect behaviour', () => {
       expect(events).toHaveLength(1);
       expect((events[0] as { event: string }).event).toBe('crawl.progress');
       // Live close resets the failure count, then three failed reconnects
-      // exhaust the budget: 4 fetches, 3 reconnect attempts, 1 give-up.
-      expect(fetchMock).toHaveBeenCalledTimes(4);
+      // exhaust the budget: 4 event-stream fetches, 3 reconnect attempts, 1 give-up.
+      const eventFetches = fetchMock.mock.calls.filter(
+        ([url]) => typeof url === 'string' && !url.includes('/api/telemetry/client-events'),
+      );
+      expect(eventFetches).toHaveLength(4);
       expect(reconnects.length).toBe(3);
       expect(failed).toHaveLength(1);
     } finally {
@@ -97,7 +106,14 @@ describe('startEventStream reconnect behaviour', () => {
   });
 
   it('gives up after max attempts and surfaces the failure instead of retrying forever', async () => {
-    const fetchMock = vi.fn().mockRejectedValue(new Error('network down'));
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      // Phase 3 Part B: telemetry reports share the fetch mock; only
+      // event-stream fetches count toward the retry budget.
+      if (url.includes('/api/telemetry/client-events')) {
+        return Promise.resolve({ ok: true, status: 202 });
+      }
+      return Promise.reject(new Error('network down'));
+    });
     vi.stubGlobal('fetch', fetchMock);
     const states: string[] = [];
     const failed: string[] = [];
@@ -109,13 +125,58 @@ describe('startEventStream reconnect behaviour', () => {
     }, 'c1', '/api/events', { maxAttempts: 3, inactivityTimeoutMs: 60000 });
     try {
       await vi.runAllTimersAsync();
-      expect(fetchMock).toHaveBeenCalledTimes(3);
+      const eventFetches = fetchMock.mock.calls.filter(
+        ([url]) => typeof url === 'string' && !url.includes('/api/telemetry/client-events'),
+      );
+      expect(eventFetches).toHaveLength(3);
       expect(failed).toHaveLength(1);
       expect(failed[0]).toContain('3 failed attempts');
       expect(states).toContain('error');
       // Advancing further must not schedule more fetches.
       await vi.runAllTimersAsync();
-      expect(fetchMock).toHaveBeenCalledTimes(3);
+      const eventFetchesAfter = fetchMock.mock.calls.filter(
+        ([url]) => typeof url === 'string' && !url.includes('/api/telemetry/client-events'),
+      );
+      expect(eventFetchesAfter).toHaveLength(3);
+    } finally {
+      stop();
+    }
+  });
+
+  it('reports a disconnect on stream end with a duration and retry count (Phase 3 Part B, test 12)', async () => {
+    const encoder = new TextEncoder();
+    const frame = encoder.encode('id: 7\nevent: crawl.progress\ndata: {"crawl_id":"c1","progress":0.5,"pages_processed":3}\n\n');
+    const telemetryReports: Array<Record<string, unknown>> = [];
+    let eventCalls = 0;
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/api/telemetry/client-events')) {
+        telemetryReports.push(JSON.parse(String(init?.body ?? '{}')));
+        return Promise.resolve({ ok: true, status: 202 });
+      }
+      eventCalls += 1;
+      // First connection delivers one frame then ends; later ones fail.
+      if (eventCalls === 1) return Promise.resolve(sseResponse([frame, null]));
+      return Promise.reject(new Error('network down'));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const stop = startEventStream('token', {
+      onEvent: () => {},
+      onStateChange: () => {},
+      onUnauthorized: () => {},
+    }, 'c1', '/api/events', { maxAttempts: 2, inactivityTimeoutMs: 60000 });
+    try {
+      await vi.runAllTimersAsync();
+      const disconnects = telemetryReports.filter((r) => r.event_type === 'sse_disconnect');
+      expect(disconnects.length).toBeGreaterThanOrEqual(1);
+      // The first disconnect is the clean stream end after one frame:
+      // a duration in seconds and the retry count at the time.
+      const first = disconnects[0];
+      expect(first.crawl_id).toBe('c1');
+      expect(typeof first.duration_seconds).toBe('number');
+      expect(first.duration_seconds as number).toBeGreaterThanOrEqual(0);
+      expect(typeof first.retry_count).toBe('number');
+      // A reconnect report is also emitted when the retry is attempted.
+      expect(telemetryReports.some((r) => r.event_type === 'sse_reconnect')).toBe(true);
     } finally {
       stop();
     }
