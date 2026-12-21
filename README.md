@@ -7,8 +7,14 @@
 
 Nexus Audit Console is the operator-facing web application for monitoring website crawls, reviewing audit findings, inspecting page coverage, and viewing crawl operations data. It is built for Joule Dynamics and communicates with the Nexus Query API over authenticated REST and SSE connections.
 
+## Documentation
+
+- [`docs/console.md`](docs/console.md) — console guide: routes, auth/session, SSE client, progress rendering, N4 from the console side, env vars (start here).
+- Backend guide: [`docs/nexus-architecture.md`](https://github.com/JohnJodinho/nexus-audit-crawler/blob/main/docs/nexus-architecture.md) and [`docs/scaling.md`](https://github.com/JohnJodinho/nexus-audit-crawler/blob/main/docs/scaling.md) in `JohnJodinho/nexus-audit-crawler`.
+
 ## Contents
 
+- [Documentation](#documentation)
 - [Features](#features)
 - [Technology](#technology)
 - [Application structure](#application-structure)
