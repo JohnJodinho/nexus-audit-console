@@ -12,7 +12,7 @@ import { StatusBadge } from '../components/crawl/StatusBadge';
 import { ApiErrorState } from '../components/feedback/ApiErrorState';
 import { ErrorState, LoadingState } from '../components/feedback/States';
 import { labelForStatus, isActiveStatus } from '../data/crawl-status';
-import { crawlProgress, processedPagesLabel, progressLabel } from '../lib/crawl-progress';
+import { crawlProgress, excludedReasonsLabel, processedPagesLabel, progressLabel } from '../lib/crawl-progress';
 import { useRefreshScheduler } from '../lib/use-refresh-scheduler';
 
 export function CrawlDetailPage() {
@@ -210,12 +210,12 @@ export function CrawlDetailPage() {
         </>
       )}
       {error && <div className="error-box" role="alert">{error}</div>}
-      <section className="detail-grid"><Metric label="Status" value={labelForStatus(crawl.status)} /><Metric label="Pages processed" value={String(crawl.pages_processed ?? '—')} /><Metric label="Pages failed" value={String(crawl.pages_failed ?? '—')} /><Metric label="Findings" value={String(findingsCount ?? '—')} /></section>
+      <section className="detail-grid"><Metric label="Status" value={labelForStatus(crawl.status)} /><Metric label="Pages processed" value={String(crawl.pages_processed ?? '—')} /><Metric label="Pages failed" value={String(crawl.pages_failed ?? '—')} /><Metric label="Findings" value={String(findingsCount ?? '—')} /><Metric label="Pages excluded" value={String(crawlStatus?.pages_excluded ?? 'n/a')} detail={excludedReasonsLabel(progressSource)} /><Metric label="Still queued" value={String(crawlStatus?.pages_queued ?? 'n/a')} /></section>
       <section className="panel detail-card"><div className="panel-header"><div><h2>Lifecycle actions</h2><p>Actions are sent to the API and may be rejected if the crawl state has changed.</p></div></div><div className="action-row detail-actions"><ActionButton label="Retry failed tasks" name="retry-failed" active={action} onClick={runAction} /><ActionButton label="Consolidate report" name="consolidate" active={action} onClick={runAction} /><button className="button button-quiet" onClick={() => void download('json')} disabled={action !== ''}>Export JSON</button><button className="button button-quiet" onClick={() => void download('markdown')} disabled={action !== ''}>Export Markdown</button><button className="button button-danger" onClick={() => setConfirmDelete(true)} disabled={action !== ''}>{action === 'delete' ? <LoaderCircle className="spin" size={14} /> : null}Delete crawl</button></div></section>{confirmDelete && <div className="dialog-layer" role="presentation"><section className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-title"><div className="eyebrow">Permanent action</div><h2 id="delete-title">Delete this crawl?</h2><p className="dialog-copy">This permanently deletes <strong>{target}</strong>, including associated database records, Redis state, and storage assets. This cannot be undone.</p><div className="dialog-actions"><button className="button button-quiet" onClick={() => setConfirmDelete(false)}>Keep crawl</button><button className="button button-danger" onClick={() => { setConfirmDelete(false); void deleteCrawl(); }}>Delete permanently</button></div></section></div>}
     </div>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return <article className="kpi-card detail-metric"><div className="kpi-label">{label}</div><strong>{value}</strong></article>;
+function Metric({ label, value, detail }: { label: string; value: string; detail?: string }) {
+  return <article className="kpi-card detail-metric"><div className="kpi-label">{label}</div><strong>{value}</strong>{detail ? <span className="kpi-trend">{detail}</span> : null}</article>;
 }
