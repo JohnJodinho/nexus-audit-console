@@ -47,13 +47,45 @@ export function progressLabel(crawl: CrawlListItem) {
 export function processedPagesLabel(crawl: CrawlListItem) {
   if (typeof crawl.pages_processed !== 'number') return 'Waiting for page counts';
   const discovered = crawl.pages_discovered;
+  let base: string;
   if (isDiscoveryComplete(crawl) && typeof discovered === 'number') {
-    return `${crawl.pages_processed} processed of ${discovered} discovered`;
+    base = `${crawl.pages_processed} processed of ${discovered} discovered`;
+  } else if (typeof discovered === 'number' && discovered > 0) {
+    // Discovery still running: a running count, never "N of M", and never
+    // "of 0 discovered" while processing is advancing.
+    base = `${crawl.pages_processed} processed · ${discovered} discovered so far`;
+  } else {
+    base = `${crawl.pages_processed} processed`;
   }
-  // Discovery still running: a running count, never "N of M" — and never
-  // "of 0 discovered" while processing is advancing.
-  if (typeof discovered === 'number' && discovered > 0) {
-    return `${crawl.pages_processed} processed · ${discovered} discovered so far`;
+  // Excluded URLs are accounted in their own bucket (N5), never hidden
+  // inside queued; still-queued URLs are shown only when any remain, so a
+  // finished crawl with a clean queue reads without noise.
+  const parts = [base];
+  if (typeof crawl.pages_excluded === 'number' && crawl.pages_excluded > 0) {
+    parts.push(`${crawl.pages_excluded} excluded`);
   }
-  return `${crawl.pages_processed} processed`;
+  if (typeof crawl.pages_queued === 'number' && crawl.pages_queued > 0) {
+    parts.push(`${crawl.pages_queued} still queued`);
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * Human-readable breakdown of why URLs were excluded, e.g.
+ * "depth limit: 45" or "depth limit: 45, page budget: 3". Unknown reason
+ * codes are shown as-is so a new reason is never silently dropped.
+ */
+export function excludedReasonsLabel(crawl: CrawlListItem) {
+  const byReason = crawl.excluded_by_reason;
+  if (!byReason) return '';
+  const words: Record<string, string> = {
+    MAX_DEPTH_REACHED: 'depth limit',
+    MAX_PAGES_REACHED: 'page budget',
+    MAX_PAGES_PER_RUN_REACHED: 'per-run cap',
+    URL_PATTERN_EXCLUDED: 'pattern',
+  };
+  return Object.entries(byReason)
+    .filter(([, count]) => typeof count === 'number' && count > 0)
+    .map(([reason, count]) => `${words[reason] ?? reason}: ${count}`)
+    .join(', ');
 }

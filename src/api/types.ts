@@ -30,6 +30,14 @@ export type CrawlListItem = {
   discovery_complete?: boolean;
   /** Seconds from started_at to finished_at (terminal) or now (live). */
   elapsed_seconds?: number;
+  /** URLs found but not processed (N5). Absent on payloads from before the
+   * exclusion accounting; treat as unknown, not as zero. */
+  pages_excluded?: number;
+  /** Per-reason counts for excluded URLs, e.g. { MAX_DEPTH_REACHED: 45 }. */
+  excluded_by_reason?: Record<string, number>;
+  /** URLs still waiting to be processed. Queued always means still waiting;
+   * excluded URLs live in their own bucket. */
+  pages_queued?: number;
 };
 
 export type CrawlResponse = CrawlListItem & {
@@ -51,6 +59,13 @@ export type CrawlStatusResponse = {
   discovery_complete: boolean;
   /** Seconds from started_at to finished_at (terminal) or now (live). */
   elapsed_seconds: number;
+  /** URLs found but not processed (N5). */
+  pages_excluded?: number;
+  /** Per-reason counts for excluded URLs, e.g. { MAX_DEPTH_REACHED: 45 }. */
+  excluded_by_reason?: Record<string, number>;
+  /** URLs still waiting to be processed. Queued always means still waiting;
+   * excluded URLs live in their own bucket. */
+  pages_queued?: number;
 };
 
 export type CrawlListResponse = {

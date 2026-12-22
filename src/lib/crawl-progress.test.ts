@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crawlProgress, isDiscoveryComplete, processedPagesLabel, progressLabel } from './crawl-progress';
+import { crawlProgress, excludedReasonsLabel, isDiscoveryComplete, processedPagesLabel, progressLabel } from './crawl-progress';
 
 describe('crawl progress', () => {
   it('does not report completion for an active crawl estimate of 100%', () => {
@@ -63,5 +63,33 @@ describe('crawl progress', () => {
 
   it('waits for page counts when none have arrived yet', () => {
     expect(processedPagesLabel({ id: '1', target_url: 'https://example.com', status: 'running' })).toBe('Waiting for page counts');
+  });
+
+  // N5, live 20 Dec 2026 (crawl ce7f34b3…, www.zibeh.ng): 45 depth-dropped
+  // URLs sat in "queued" on a finished crawl because no code path ever
+  // moved them to a terminal state. Excluded URLs now have their own
+  // bucket, and the label accounts for them instead of hiding them.
+  it('appends the excluded count to the finished label', () => {
+    const finished = { id: '1', target_url: 'https://example.com', status: 'finished', progress: 1, pages_processed: 70, pages_discovered: 117, pages_failed: 2, pages_excluded: 45, excluded_by_reason: { MAX_DEPTH_REACHED: 45 }, pages_queued: 0, discovery_complete: true };
+    expect(processedPagesLabel(finished)).toBe('70 processed of 117 discovered · 45 excluded');
+    expect(processedPagesLabel(finished)).not.toContain('still queued');
+  });
+
+  it('appends excluded and still-queued counts while discovering', () => {
+    const discovering = { id: '1', target_url: 'https://example.com', status: 'running', progress: 0.13, pages_processed: 2, pages_discovered: 6, pages_excluded: 1, pages_queued: 3, discovery_complete: false };
+    expect(processedPagesLabel(discovering)).toBe('2 processed · 6 discovered so far · 1 excluded · 3 still queued');
+  });
+
+  it('shows no suffix when nothing is excluded or waiting', () => {
+    const clean = { id: '1', target_url: 'https://example.com', status: 'finished', progress: 1, pages_processed: 6, pages_discovered: 6, pages_excluded: 0, pages_queued: 0 };
+    expect(processedPagesLabel(clean)).toBe('6 processed of 6 discovered');
+  });
+
+  it('turns exclusion reasons into plain words', () => {
+    expect(excludedReasonsLabel({ id: '1', target_url: 'https://example.com', status: 'finished', excluded_by_reason: { MAX_DEPTH_REACHED: 45 } })).toBe('depth limit: 45');
+    expect(excludedReasonsLabel({ id: '1', target_url: 'https://example.com', status: 'finished', excluded_by_reason: { MAX_DEPTH_REACHED: 45, MAX_PAGES_REACHED: 3 } })).toBe('depth limit: 45, page budget: 3');
+    expect(excludedReasonsLabel({ id: '1', target_url: 'https://example.com', status: 'finished', excluded_by_reason: { SOMETHING_NEW: 2 } })).toBe('SOMETHING_NEW: 2');
+    expect(excludedReasonsLabel({ id: '1', target_url: 'https://example.com', status: 'finished' })).toBe('');
+    expect(excludedReasonsLabel({ id: '1', target_url: 'https://example.com', status: 'finished', excluded_by_reason: {} })).toBe('');
   });
 });

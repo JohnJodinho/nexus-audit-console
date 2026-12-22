@@ -127,3 +127,46 @@ describe('CrawlDetailPage progress display (N2 follow-up)', () => {
     expect(screen.getByText('2 processed of 6 discovered')).toBeTruthy();
   });
 });
+
+describe('CrawlDetailPage exclusion accounting (N5)', () => {
+  beforeEach(() => {
+    vi.mocked(login).mockResolvedValue({ access_token: 'token', token_type: 'Bearer', expires_in: 3600 });
+    vi.mocked(getCrawl).mockResolvedValue({
+      id: 'c1',
+      target_url: 'https://www.zibeh.ng',
+      target_domain: 'www.zibeh.ng',
+      status: 'finished',
+      pages_processed: 70,
+      pages_discovered: 117,
+      pages_failed: 2,
+    });
+  });
+
+  // Live bug, 20 Dec 2026 (crawl ce7f34b3…, www.zibeh.ng): 45 depth-dropped
+  // URLs sat in "queued" on a finished crawl, so the console showed 117
+  // discovered with only 70 processed and 2 failed and 45 unaccounted for.
+  it('shows excluded URLs with their reason and a clean queue on a finished crawl', async () => {
+    vi.mocked(getCrawlStatus).mockResolvedValue({
+      crawl_id: 'c1',
+      status: 'finished',
+      pages_discovered: 117,
+      pages_processed: 70,
+      pages_failed: 2,
+      findings_count: 414,
+      progress: 1,
+      next_recommended_action: 'retrieve',
+      discovery_complete: true,
+      elapsed_seconds: 1700,
+      pages_excluded: 45,
+      excluded_by_reason: { MAX_DEPTH_REACHED: 45 },
+      pages_queued: 0,
+    });
+    await openDetail();
+
+    const excluded = screen.getByText('Pages excluded').closest('article');
+    expect(excluded?.textContent).toContain('45');
+    expect(excluded?.textContent).toContain('depth limit: 45');
+    const queued = screen.getByText('Still queued').closest('article');
+    expect(queued?.textContent).toContain('0');
+  });
+});
