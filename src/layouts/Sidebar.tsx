@@ -18,18 +18,18 @@ export function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: 
             {/* No separate Overview link: /crawls is the landing page and the
                 dashboard (C-7). The old Overview link pointed at /crawls too,
                 so it was a dead duplicate. */}
-            <NavItem to="/crawls" label="Crawls" icon={Globe2} active={location.pathname.startsWith('/crawls')} />
+            <NavItem to="/crawls" label="Crawls" icon={Globe2} active={location.pathname.startsWith('/crawls')} onNavigate={onClose} />
           </div>
           {crawlContext && <><div className="nav-section-label">Current crawl</div><div className="nav-group nav-subgroup">{[
             { label: 'Summary', icon: BarChart3 }, { label: 'Pages', icon: FileSearch }, { label: 'Findings', icon: ShieldAlert }, { label: 'Graph', icon: Activity }, { label: 'Operations', icon: Gauge }, { label: 'Paths', icon: Globe2 }, { label: 'Contacts', icon: FileSearch }, { label: 'Search', icon: FileSearch }, { label: 'Statistics', icon: BarChart3 }, { label: 'Failures', icon: ShieldAlert }, { label: 'Artifacts', icon: FileSearch }, { label: 'Exports', icon: ArrowUpRight }, { label: 'URL rules', icon: Activity },
           ].map(({ label, icon: Icon }, index) => {
             const section = index === 0 ? 'summary' : label === 'URL rules' ? 'url-rules' : label.toLowerCase() as 'pages' | 'findings' | 'graph' | 'operations' | 'paths' | 'contacts' | 'search' | 'statistics' | 'failures' | 'artifacts' | 'exports';
-            return <Link className={crawlContext.section === section ? 'nav-item nav-item-sub active-sub' : 'nav-item nav-item-sub'} to={crawlSectionPath(crawlContext.crawlId, section)} key={label}><Icon size={16} />{label}</Link>;
+            return <Link className={crawlContext.section === section ? 'nav-item nav-item-sub active-sub' : 'nav-item nav-item-sub'} to={crawlSectionPath(crawlContext.crawlId, section)} key={label} onClick={onClose}><Icon size={16} />{label}</Link>;
           })}</div></>}
         </nav>
         <div className="sidebar-footer">
-          <a href={appConfig.apiDocsUrl} target="_blank" rel="noreferrer" className="footer-link"><BookOpen size={16} />Documentation <ArrowUpRight size={13} /></a>
-          {appConfig.publicSiteUrl && <a href={appConfig.publicSiteUrl} target="_blank" rel="noreferrer" className="footer-link"><ExternalLink size={16} />Joule Dynamics <ArrowUpRight size={13} /></a>}
+          <a href={appConfig.apiDocsUrl} target="_blank" rel="noreferrer" className="footer-link" onClick={onClose}><BookOpen size={16} />Documentation <ArrowUpRight size={13} /></a>
+          {appConfig.publicSiteUrl && <a href={appConfig.publicSiteUrl} target="_blank" rel="noreferrer" className="footer-link" onClick={onClose}><ExternalLink size={16} />Joule Dynamics <ArrowUpRight size={13} /></a>}
           <div className="operator-row"><div className="operator-avatar">JD</div><div><strong>Operator</strong><span>Session active</span></div><button className="icon-button" aria-label="Sign out" onClick={onSignOut}><LogOut size={16} /></button></div>
         </div>
       </aside>
@@ -37,6 +37,6 @@ export function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: 
   );
 }
 
-function NavItem({ to, label, icon: Icon, active }: { to: string; label: string; icon: typeof Globe2; active: boolean }) {
-  return <Link className={active ? 'nav-item nav-item-active' : 'nav-item'} to={to}><Icon size={17} />{label}</Link>;
+function NavItem({ to, label, icon: Icon, active, onNavigate }: { to: string; label: string; icon: typeof Globe2; active: boolean; onNavigate: () => void }) {
+  return <Link className={active ? 'nav-item nav-item-active' : 'nav-item'} to={to} onClick={onNavigate}><Icon size={17} />{label}</Link>;
 }
