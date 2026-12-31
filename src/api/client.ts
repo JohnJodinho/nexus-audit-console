@@ -1,9 +1,12 @@
 import type {
+  AskResponse,
   CrawlCreateRequest,
   CrawlCreateResponse,
   CrawlListResponse,
   CrawlResponse,
   CrawlStatusResponse,
+  EntityGraphResponse,
+  EntityListResponse,
   LoginResponse,
   CrawlPage,
   Finding,
@@ -19,6 +22,7 @@ import type {
   PageDetailResponse,
   PageLinksResponse,
   PageMetadataResponse,
+  RetrieveResponse,
   JsonObject,
 } from './types';
 import { appConfig } from '../config';
@@ -116,6 +120,7 @@ export async function request<T>(
   options: RequestInit = {},
   token?: string,
   onUnauthorized?: () => void,
+  onResponse?: (response: Response) => void,
 ): Promise<T> {
   let response: Response;
   const requestSignal = createRequestSignal(options.signal ?? undefined);
@@ -139,6 +144,7 @@ export async function request<T>(
     requestSignal.cleanup();
   }
 
+  onResponse?.(response);
   const body = await parseResponse(response);
   if (!response.ok) {
     if (response.status === 401) onUnauthorized?.();
@@ -353,6 +359,44 @@ export function getArtifacts(token: string, crawlId: string, params: { type?: st
   if (params.type) query.set('type', params.type);
   if (params.pageId !== undefined) query.set('page_id', String(params.pageId));
   return request<unknown>(`${crawlPath(crawlId, '/artifacts')}?${query}`, {}, token, onUnauthorized);
+}
+
+/** Same as request, but also returns the X-Trace-Id response header.
+ * The retrieve endpoint carries no trace_id in its body, so the header
+ * is the only way the console can show the trace for a retrieve call. */
+export async function requestWithTraceId<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string,
+  onUnauthorized?: () => void,
+): Promise<{ data: T; traceId: string | null }> {
+  let traceId: string | null = null;
+  const data = await request<T>(path, options, token, onUnauthorized, (response) => {
+    traceId = response.headers.get('x-trace-id');
+  });
+  return { data, traceId };
+}
+
+export function askQuestion(token: string, crawlId: string, question: string, multiHop = true, onUnauthorized?: () => void) {
+  return request<AskResponse>(crawlPath(crawlId, '/ask'), {
+    method: 'POST',
+    body: JSON.stringify({ question, multi_hop: multiHop }),
+  }, token, onUnauthorized);
+}
+
+export function retrieveChunks(token: string, crawlId: string, query: string, limit = 10, useReranker = true, onUnauthorized?: () => void) {
+  return requestWithTraceId<RetrieveResponse>(crawlPath(crawlId, '/retrieve'), {
+    method: 'POST',
+    body: JSON.stringify({ query, limit, use_reranker: useReranker }),
+  }, token, onUnauthorized);
+}
+
+export function listEntities(token: string, crawlId: string, onUnauthorized?: () => void) {
+  return request<EntityListResponse>(crawlPath(crawlId, '/entities'), {}, token, onUnauthorized);
+}
+
+export function getEntityGraph(token: string, crawlId: string, onUnauthorized?: () => void) {
+  return request<EntityGraphResponse>(crawlPath(crawlId, '/entities/graph'), {}, token, onUnauthorized);
 }
 
 export { API_BASE_URL };

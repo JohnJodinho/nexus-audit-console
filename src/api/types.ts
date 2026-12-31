@@ -198,6 +198,122 @@ export type GraphResponse = {
   edges: Array<Record<string, unknown>>;
 };
 
+/** Structured reason for an ask or retrieve result, from the backend
+ * reason_codes module. Present when a leg failed or degraded, or when
+ * the question is not covered. Absent on a clean answered result. */
+export type ReasonCode = {
+  code: string;
+  detail: string;
+};
+
+export type AskEvidence = {
+  rank: number;
+  chunk_id: number;
+  page_id: number;
+  url?: string | null;
+  title?: string | null;
+  heading_path?: string[];
+  snippet?: string | null;
+  rerank_score?: number | null;
+  bm25_score?: number | null;
+};
+
+export type AskHop = {
+  answer?: string | null;
+  answered: boolean;
+  enriched: boolean;
+  enriched_query?: string | null;
+  evidence: AskEvidence[];
+  graph_people?: Array<Record<string, unknown>>;
+  hop: number;
+  named_entities?: string[];
+  route?: string | null;
+  sub_question: string;
+  verdict: string;
+  reason?: ReasonCode | null;
+};
+
+export type AskResponse = {
+  answer?: string | null;
+  answered: boolean;
+  crawl_id: string;
+  embeddings_available: boolean;
+  enriched: boolean;
+  evidence: AskEvidence[];
+  hops?: AskHop[] | null;
+  llm_status?: Record<string, unknown> | null;
+  multi_hop: boolean;
+  named_entities?: string[];
+  question: string;
+  reranked: boolean;
+  retrieval_mode: string;
+  route: string;
+  trace_id?: string | null;
+  verdict: string;
+  reason?: ReasonCode | null;
+};
+
+export type RetrieveResult = {
+  chunk_id: number;
+  page_id: number;
+  url?: string | null;
+  title?: string | null;
+  heading_path?: string[];
+  breadcrumb?: string | null;
+  snippet?: string | null;
+  start_offset?: number | null;
+  end_offset?: number | null;
+  bm25_rank?: number | null;
+  vector_rank?: number | null;
+  rrf_score?: number | null;
+  rerank_score?: number | null;
+};
+
+export type RetrieveResponse = {
+  query: string;
+  crawl_id: string;
+  retrieval_mode: string;
+  embeddings_available: boolean;
+  reranked: boolean;
+  total_candidates: number;
+  results: RetrieveResult[];
+  reason?: ReasonCode | null;
+};
+
+export type EntityNode = {
+  id: number;
+  name: string;
+  label: string;
+  source: string;
+  mention_count: number;
+};
+
+export type EntityEdge = {
+  source: string;
+  source_label: string;
+  target: string;
+  target_label: string;
+  relation: string;
+  role: string;
+  weight: number;
+  chunk_id?: number | null;
+  page_id?: number | null;
+};
+
+export type EntityGraphResponse = {
+  crawl_id: string;
+  total_nodes: number;
+  total_edges: number;
+  nodes: EntityNode[];
+  edges: EntityEdge[];
+};
+
+export type EntityListResponse = {
+  crawl_id: string;
+  total_entities: number;
+  entities: EntityNode[];
+};
+
 export type PageLinkItem = {
   url: string;
   link_text?: string | null;
