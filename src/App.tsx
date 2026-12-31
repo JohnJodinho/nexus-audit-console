@@ -17,6 +17,9 @@ import { UrlRulesPreviewPage } from './pages/UrlRulesPreviewPage';
 import { PageContentPage } from './pages/PageContentPage';
 import { PageDetailPage } from './pages/PageDetailPage';
 import { ExportsPage } from './pages/ExportsPage';
+import { AskPage } from './pages/AskPage';
+import { RetrievePage } from './pages/RetrievePage';
+import { EntityGraphPage } from './pages/EntityGraphPage';
 
 export default function App() {
   return (
@@ -43,6 +46,9 @@ export default function App() {
               <Route path="artifacts" element={<InspectionPage kind="artifacts" />} />
               <Route path="exports" element={<ExportsPage />} />
               <Route path="url-rules" element={<UrlRulesPreviewPage />} />
+              <Route path="ask" element={<AskPage />} />
+              <Route path="retrieve" element={<RetrievePage />} />
+              <Route path="entities" element={<EntityGraphPage />} />
               <Route path="pages/:pageId" element={<PageDetailPage />} />
               <Route path="pages/:pageId/content" element={<PageContentPage />} />
             </Route>
